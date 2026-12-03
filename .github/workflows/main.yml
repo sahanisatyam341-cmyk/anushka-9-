@@ -61,6 +61,8 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <application android:label="Anushka" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
@@ -75,15 +77,21 @@ jobs:
           cat > $J/MainActivity.java <<'X'
           package com.satyam.anushka9;
 
+          import android.Manifest;
           import android.app.Activity;
+          import android.content.pm.PackageManager;
           import android.graphics.Color;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
 
           public class MainActivity extends Activity {
             WebView w;
+            PermissionRequest pend;
             @Override protected void onCreate(Bundle b) {
               super.onCreate(b);
               getWindow().setStatusBarColor(Color.parseColor("#1b1230"));
@@ -93,9 +101,30 @@ jobs:
               WebSettings s = w.getSettings();
               s.setJavaScriptEnabled(true);
               s.setDomStorageEnabled(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
               w.setWebViewClient(new WebViewClient());
+              w.setWebChromeClient(new WebChromeClient() {
+                @Override public void onPermissionRequest(final PermissionRequest r) {
+                  runOnUiThread(new Runnable() {
+                    public void run() {
+                      if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        r.grant(r.getResources());
+                      } else {
+                        pend = r;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7);
+                      }
+                    }
+                  });
+                }
+              });
               setContentView(w);
               w.loadUrl("file:///android_asset/index.html");
+            }
+            @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) {
+              if (pend != null) {
+                if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) pend.grant(pend.getResources()); else pend.deny();
+                pend = null;
+              }
             }
             @Override public void onBackPressed() {
               if (w.canGoBack()) w.goBack(); else super.onBackPressed();
